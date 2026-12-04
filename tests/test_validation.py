@@ -3,7 +3,7 @@
 import unittest
 
 from curies import Converter, Record
-from curies.validate import Diagnostic, validate_jsonld
+from curies.validate import Diagnostic, assert_diagnostics_equal, validate_jsonld
 
 TEST_CONTEXT = {
     "@context": {
@@ -22,7 +22,7 @@ class TestValidation(unittest.TestCase):
     def test_validate_jsonld(self) -> None:
         """Test validating JSON-LD."""
         messages = validate_jsonld(CONVERTER, TEST_CONTEXT, unnormalized_severity="error")
-        self.assert_messages_equal(
+        self.assert_diagnostics_equal(
             [
                 Diagnostic(
                     prefix="GO",
@@ -44,7 +44,7 @@ class TestValidation(unittest.TestCase):
     def test_json_ld_non_strict(self) -> None:
         """Test non-strict validation of JSON-LD."""
         messages = validate_jsonld(CONVERTER, TEST_CONTEXT, unnormalized_severity="warning")
-        self.assert_messages_equal(
+        self.assert_diagnostics_equal(
             [
                 Diagnostic(
                     prefix="GO",
@@ -63,9 +63,8 @@ class TestValidation(unittest.TestCase):
             messages,
         )
 
-    def assert_messages_equal(self, expected: list[Diagnostic], actual: list[Diagnostic]) -> None:
-        """Assert a list of messages are equal by dumping them from Pydantic to dicts first."""
-        self.assertEqual(
-            [m.model_dump() for m in expected],
-            [m.model_dump() for m in actual],
-        )
+    def assert_diagnostics_equal(
+        self, expected: list[Diagnostic], actual: list[Diagnostic]
+    ) -> None:
+        """Assert a list of diagnostics are equal by dumping them from Pydantic to dicts first."""
+        assert_diagnostics_equal(self, expected, actual)

@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Literal, NamedTuple, TypeAlias
+from typing import TYPE_CHECKING, Literal, NamedTuple, TypeAlias
 
 import click
 from pydantic import BaseModel
 
 from ..api import Converter, Record
 
+if TYPE_CHECKING:
+    import unittest
+
 __all__ = [
     "Diagnostic",
     "Input",
     "Inputs",
     "Severity",
+    "assert_diagnostics_equal",
     "format_diagnostics",
     "iter_diagnostics",
     "print_diagnostics",
@@ -217,3 +221,13 @@ def _get_diagnostic_for_missing(
         )
     else:
         return None
+
+
+def assert_diagnostics_equal(
+    test_case: unittest.TestCase, expected: list[Diagnostic], actual: list[Diagnostic]
+) -> None:
+    """Assert a list of messages are equal by dumping them from Pydantic to dicts first."""
+    test_case.assertEqual(
+        [m.model_dump() for m in expected],
+        [m.model_dump() for m in actual],
+    )
