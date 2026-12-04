@@ -43,7 +43,14 @@ class ValidateKwargs(TypedDict):
 def validate_prefix_map(
     converter: Converter, prefix_map: dict[str, str], **kwargs: Unpack[ValidateKwargs]
 ) -> list[Diagnostic]:
-    """Validate a prefix map."""
+    """Validate a prefix map.
+
+    :param converter: The converter used for validation
+    :param prefix_map: The prefix map to validate
+    :param kwargs: Keyword arguments
+
+    :returns: A list of diagnostics
+    """
     inputs = (Input(k, v, None) for k, v in prefix_map.items())
     return list(iter_diagnostics(inputs=inputs, converter=converter, **kwargs))
 
@@ -51,14 +58,29 @@ def validate_prefix_map(
 def validate_jsonld(
     converter: Converter, obj: LocationOr[dict[str, Any]], **kwargs: Unpack[ValidateKwargs]
 ) -> list[Diagnostic]:
-    """Validate a JSON-LD object."""
+    """Validate a JSON-LD object.
+
+    :param converter: The converter used for validation
+    :param obj: The local file path or URL to a JSON-LD file, or an in-memory JSON-LD
+        object
+    :param kwargs: Keyword arguments
+
+    :returns: A list of diagnostics
+    """
     return validate_prefix_map(converter, _get_jsonld(obj), **kwargs)
 
 
 def validate_ttl(
     converter: Converter, url: str, **kwargs: Unpack[ValidateKwargs]
 ) -> list[Diagnostic]:
-    """Validate a remote Turtle file."""
+    """Validate a remote Turtle file.
+
+    :param converter: The converter used for validation
+    :param url: The path to a remote Turtle file
+    :param kwargs: Keyword arguments
+
+    :returns: A list of diagnostics
+    """
     return list(iter_diagnostics(converter=converter, inputs=_get_ttl_inputs(url), **kwargs))
 
 
@@ -83,7 +105,18 @@ def _get_ttl_inputs(url: str) -> Iterable[Input]:
 def validate_virtuoso(
     converter: Converter, url: str, **kwargs: Unpack[ValidateKwargs]
 ) -> list[Diagnostic]:
-    """Validate a Virtuoso SPARQL endpoint's prefix map."""
+    """Validate a Virtuoso SPARQL endpoint's prefix map.
+
+    :param converter: The converter used for validation
+    :param url: The path to a Virtuoso SPARQL endpoint
+    :param kwargs: Keyword arguments
+
+    :returns: A list of diagnostics
+
+    >>> import bioregistry
+    >>> converter = bioregistry.get_preferred_converter()
+    >>> validate_virtuoso(converter, "https://nfdi4culture.de/sparql")
+    """
     prefix_map = get_virtuoso_prefix_map(url)
     return validate_prefix_map(converter, prefix_map, **kwargs)
 
@@ -118,7 +151,14 @@ def get_virtuoso_prefix_map(url: str) -> dict[str, str]:
 def validate_linkml(
     converter: Converter, path_or_url: str | Path | IO[str], **kwargs: Unpack[ValidateKwargs]
 ) -> list[Diagnostic]:
-    """Validate a LinkML YAML configuration's prefix map."""
+    """Validate a LinkML YAML configuration's prefix map.
+
+    :param converter: The converter used for validation
+    :param path_or_url: The local file path or URL for a LinkML schema
+    :param kwargs: Keyword arguments
+
+    :returns: A list of diagnostics
+    """
     prefix_map = get_linkml_prefix_map(path_or_url)
     return validate_prefix_map(converter, prefix_map, **kwargs)
 
@@ -140,7 +180,12 @@ def get_linkml_prefix_map(path_or_url: str | Path | IO[str]) -> dict[str, str]:
 
 
 def get_sparql_shacl_prefix_map(endpoint: str) -> dict[str, str]:
-    """Get all prefixes defined by SHACL."""
+    """Get all prefixes defined by SHACL via a SPARQL endpoint.
+
+    :param endpoint: The URL for a SPARQL endpoint
+
+    :returns: A prefix map
+    """
     import requests
 
     res = requests.get(
