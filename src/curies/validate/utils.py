@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Literal, NamedTuple, TypeAlias
 import click
 from pydantic import BaseModel
 
-from ..api import Converter, Record
+from ..api import Converter
 
 if TYPE_CHECKING:
     import unittest
@@ -92,7 +92,9 @@ def tabulate_diagnostics(diagnostics: list[Diagnostic], *, tablefmt: str | None 
     )
 
 
-def print_diagnostics(diagnostics: list[Diagnostic], *, tablefmt: str | None = None) -> None:
+def print_diagnostics(
+    diagnostics: list[Diagnostic], *, tablefmt: str | None = None
+) -> None:  # pragma: no cover
     """Print diagnostics to the console using :func:`click.secho`."""
     if tablefmt is None:
         click.secho(format_diagnostics(diagnostics))
@@ -117,19 +119,6 @@ def _spacious_diagnostic(diagnostic: Diagnostic) -> str:
     if diagnostic.solution:
         s += click.style("\n  suggestion: " + diagnostic.solution, fg="green")
     return s + "\n"
-
-
-def _get_suggestions(converter: Converter, query_uri_prefix: str) -> list[Record] | Record:
-    # FIXME increaase performance
-    suggestions = []
-    for record in converter.records:
-        if query_uri_prefix == record.uri_prefix or query_uri_prefix in record.uri_prefix_synonyms:
-            return record
-        elif record.uri_prefix.startswith(query_uri_prefix) or any(
-            s.startswith(query_uri_prefix) for s in record.uri_prefix_synonyms
-        ):
-            suggestions.append(record)
-    return suggestions
 
 
 def iter_diagnostics(
@@ -171,16 +160,14 @@ def _get_diagnostic(
             return _diagnostic("unknown CURIE prefix and URI prefix")
         record = uri_prefix_record
     elif uri_prefix_record is not None and record.prefix != uri_prefix_record.prefix:
-        return _diagnostic(CLASH_MSG)
+        return _diagnostic(CLASH_MSG, solution=f"use CURIE prefix `{uri_prefix_record.prefix}`")
 
     norm_curie_prefix = converter.standardize_prefix(inp.prefix)
     curie_prefix_already_standardized = norm_curie_prefix == inp.prefix
     norm_uri_prefix = converter.standardize_uri_prefix(inp.uri_prefix)
     uri_prefix_already_standardized = norm_uri_prefix == inp.uri_prefix
 
-    if norm_curie_prefix is None and norm_uri_prefix is None:
-        return _diagnostic("unknown CURIE prefix and URI prefix")
-    elif norm_curie_prefix is not None and norm_uri_prefix is not None:
+    if norm_curie_prefix is not None and norm_uri_prefix is not None:
         if curie_prefix_already_standardized and uri_prefix_already_standardized:
             return None  # we have a perfect record! no diagnostic emitted
         elif curie_prefix_already_standardized:
@@ -201,7 +188,7 @@ def _get_diagnostic(
                 solution=f"use CURIE prefix `{record.prefix}` and URI prefix `{record.uri_prefix}`",
                 severity=unnormalized_severity,
             )
-    elif norm_curie_prefix is None:
+    elif norm_curie_prefix is None and norm_uri_prefix is not None:
         if uri_prefix_already_standardized:
             return _diagnostic(
                 "unknown CURIE prefix", solution=f"use CURIE prefix `{record.prefix}`"
@@ -211,7 +198,7 @@ def _get_diagnostic(
                 "unknown CURIE prefix and non-standard URI prefix",
                 solution=f"use CURIE prefix `{record.prefix}` and URI prefix `{record.uri_prefix}`",
             )
-    else:  # norm_uri_prefix is None
+    elif norm_curie_prefix is not None and norm_uri_prefix is None:
         if curie_prefix_already_standardized:
             return _diagnostic(
                 "unknown URI prefix", solution=f"use URI prefix `{record.uri_prefix}`"
@@ -221,76 +208,8 @@ def _get_diagnostic(
                 "non-standard CURIE prefix and unknown URI prefix",
                 solution=f"use CURIE prefix `{record.prefix}` and URI prefix `{record.uri_prefix}`",
             )
-
-
-def _get_diagnostic_for_found(
-    curie_prefix: str,
-    uri_prefix: str,
-    *,
-    converter: Converter,
-    line_number: int | None = None,
-) -> Diagnostic:
-    suggestions = _get_suggestions(converter, uri_prefix)
-    if not suggestions:
-        return Diagnostic(
-            line=line_number,
-            prefix=curie_prefix,
-            uri_prefix=uri_prefix,
-            error="unknown CURIE prefix",
-            severity="error",
-        )
     else:
-        if isinstance(suggestions, Record):
-            solution = f"Switch to CURIE prefix {suggestions.prefix}, inferred from URI prefix"
-            severity = "warning"
-        else:
-            severity = "error"
-            if len(suggestions) == 1:
-                solution = f"Consider switching to the more specific CURIE/URI prefix pair {suggestions[0].prefix}: `{suggestions[0].uri_prefix}`"
-            else:
-                solution = (
-                    "Consider switching one of these more specific CURIE/URI prefix pairs:\n\n"
-                )
-                for suggestion in suggestions:
-                    solution += f"  {suggestion.prefix}: `{suggestion.uri_prefix}`\n"
-        return Diagnostic(
-            line=line_number,
-            prefix=curie_prefix,
-            uri_prefix=uri_prefix,
-            error="unknown CURIE prefix",
-            solution=solution,
-            severity=severity,
-        )
-
-
-def _get_diagnostic_for_missing(
-    curie_prefix: str,
-    uri_prefix: str,
-    *,
-    converter: Converter,
-    unnormalized_severity: Severity | None = None,
-    line_number: int | None = None,
-) -> Diagnostic | None:
-    norm_prefix = converter.standardize_prefix(curie_prefix, strict=False, passthrough=False)
-    if norm_prefix is None:
-        return Diagnostic(
-            prefix=curie_prefix,
-            uri_prefix=uri_prefix,
-            error="unknown CURIE prefix",
-            severity="error",
-            line=line_number,
-        )
-    elif norm_prefix != curie_prefix:
-        return Diagnostic(
-            prefix=curie_prefix,
-            uri_prefix=uri_prefix,
-            error="non-standard CURIE prefix",
-            solution=f"Switch to prefix: {norm_prefix}",
-            severity=unnormalized_severity or "warning",
-            line=line_number,
-        )
-    else:
-        return None
+        raise RuntimeError  # pragma: no cover
 
 
 def assert_diagnostics_equal(

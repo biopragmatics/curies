@@ -6,6 +6,8 @@ from curies import Converter, Record
 from curies.validate import (
     Diagnostic,
     assert_diagnostics_equal,
+    format_diagnostics,
+    tabulate_diagnostics,
     validate_jsonld,
     validate_prefix_map,
 )
@@ -49,6 +51,29 @@ class TestValidation(unittest.TestCase):
     def _assert_diagnostic(self, diagnostic: Diagnostic, actual: list[Diagnostic]) -> None:
         self.assert_diagnostics_equal([diagnostic], actual)
 
+    def test_str(self) -> None:
+        """Test making table strings."""
+        diagnostics = [
+            Diagnostic(
+                prefix="CHEBI",
+                uri_prefix="http://purl.obolibrary.org/obo/GO_",
+                error=CLASH_MSG,
+                solution="use CURIE prefix `GO`",
+            )
+        ]
+        self.assertEqual(
+            "CHEBI: http://purl.obolibrary.org/obo/GO_\n"
+            "  \x1b[31missue: CURIE and URI prefixes clash\x1b[0m\x1b[32m\n"
+            "  suggestion: use CURIE prefix `GO`\x1b[0m\n",
+            format_diagnostics(diagnostics),
+        )
+        self.assertEqual(
+            "| prefix   | uri_prefix                         | issue                        | solution              |\n"
+            "|----------|------------------------------------|------------------------------|-----------------------|\n"
+            "| CHEBI    | http://purl.obolibrary.org/obo/GO_ | CURIE and URI prefixes clash | use CURIE prefix `GO` |\n",
+            tabulate_diagnostics(diagnostics),
+        )
+
     def test_correct(self) -> None:
         """Test a correct prefix map."""
         prefix_map = {"GO": "http://purl.obolibrary.org/obo/GO_"}
@@ -57,12 +82,14 @@ class TestValidation(unittest.TestCase):
 
     def test_clash(self) -> None:
         """Test a non-standard CURIE prefix."""
-        # FIXME this should suggest fixing the prefix to match the URI, and should also consider non-standardized URIs
         prefix_map = {"CHEBI": "http://purl.obolibrary.org/obo/GO_"}
         diagnostics = validate_prefix_map(CONVERTER, prefix_map)
         self._assert_diagnostic(
             Diagnostic(
-                prefix="CHEBI", uri_prefix="http://purl.obolibrary.org/obo/GO_", error=CLASH_MSG
+                prefix="CHEBI",
+                uri_prefix="http://purl.obolibrary.org/obo/GO_",
+                error=CLASH_MSG,
+                solution="use CURIE prefix `GO`",
             ),
             diagnostics,
         )
