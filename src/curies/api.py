@@ -83,6 +83,8 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 X = TypeVar("X")
+
+#: A generic for a location or something else
 LocationOr: TypeAlias = str | Path | X
 
 #: A hint for a URI, must include a str() method that does the expected thing
@@ -880,6 +882,14 @@ class PrefixStandardizationError(StandardizationError):
     """An error raise when a prefix can't be standardized."""
 
 
+class CURIEPrefixStandardizationError(PrefixStandardizationError):
+    """An error raise when a CURIE prefix can't be standardized."""
+
+
+class URIPrefixStandardizationError(PrefixStandardizationError):
+    """An error raise when a URI prefix can't be standardized."""
+
+
 class IdentifierStandardizationError(StandardizationError):
     """An error raise when an identifier can't be standardized."""
 
@@ -1473,23 +1483,7 @@ class Converter:
             https://www.w3.org/TR/json-ld11/#the-context defines the ``@context`` aspect
             of JSON-LD
         """
-        prefix_map = {}
-        for key, value in _prepare(data)["@context"].items():
-            # TODO how to handle key == "@base"?
-            if not key:
-                logger.warning(
-                    "The JSON-LD specification says in https://www.w3.org/TR/json-ld/#terms that "
-                    "keys are not allowed to be empty strings. The given @context object contained "
-                    "an empty string as one of its keys"
-                )
-                continue
-            if key.startswith("@"):
-                continue
-            if isinstance(value, str):
-                prefix_map[key] = value
-            elif isinstance(value, dict) and value.get("@prefix") is True:
-                prefix_map[key] = value["@id"]
-        return cls.from_prefix_map(prefix_map, **kwargs)
+        return cls.from_prefix_map(_get_jsonld(data), **kwargs)
 
     @classmethod
     def from_jsonld_github(
@@ -2375,9 +2369,44 @@ class Converter:
         if record:
             return record.prefix
         if strict:
-            raise PrefixStandardizationError(prefix)
+            raise CURIEPrefixStandardizationError(prefix)
         if passthrough:
             return prefix
+        return None
+
+    # docstr-coverage:excused `overload`
+    @overload
+    def standardize_uri_prefix(
+        self, uri_prefix: str, *, strict: Literal[True] = True, passthrough: bool = False
+    ) -> str: ...
+
+    # docstr-coverage:excused `overload`
+    @overload
+    def standardize_uri_prefix(
+        self, uri_prefix: str, *, strict: Literal[False] = False, passthrough: Literal[True] = True
+    ) -> str: ...
+
+    # docstr-coverage:excused `overload`
+    @overload
+    def standardize_uri_prefix(
+        self,
+        uri_prefix: str,
+        *,
+        strict: Literal[False] = False,
+        passthrough: Literal[False] = False,
+    ) -> str | None: ...
+
+    def standardize_uri_prefix(
+        self, uri_prefix: str, *, strict: bool = False, passthrough: bool = False
+    ) -> str | None:
+        """Standardize a URI prefix."""
+        record = self._uri_prefix_to_record.get(uri_prefix)
+        if record:
+            return record.uri_prefix
+        if strict:
+            raise URIPrefixStandardizationError(uri_prefix)
+        if passthrough:
+            return uri_prefix
         return None
 
     # docstr-coverage:excused `overload`
@@ -2784,6 +2813,27 @@ class Converter:
                 return record
         if strict:
             raise KeyError(f"could not find prefix: {prefix}")
+        return None
+
+    # docstr-coverage:excused `overload`
+    @overload
+    def get_record_by_uri_prefix(
+        self, uri_prefix: str, *, strict: Literal[True] = True
+    ) -> Record: ...
+
+    # docstr-coverage:excused `overload`
+    @overload
+    def get_record_by_uri_prefix(
+        self, uri_prefix: str, *, strict: Literal[False] = False
+    ) -> Record | None: ...
+
+    def get_record_by_uri_prefix(self, uri_prefix: str, *, strict: bool = False) -> Record | None:
+        """Get the record for the URI prefix."""
+        rv = self._uri_prefix_to_record.get(uri_prefix)
+        if rv is not None:
+            return rv
+        if strict:
+            raise KeyError(f"could not find URI prefix: {uri_prefix}")
         return None
 
     def get_subconverter(self, prefixes: Iterable[str]) -> Converter:
@@ -3415,6 +3465,26 @@ def _converter_from_validation_info(info: core_schema.ValidationInfo) -> Convert
         return context.get("converter")
     else:
         raise TypeError
+
+
+def _get_jsonld(data: LocationOr[dict[str, Any]]) -> dict[str, str]:
+    prefix_map = {}
+    for key, value in _prepare(data)["@context"].items():
+        # TODO how to handle key == "@base"?
+        if not key:
+            logger.warning(
+                "The JSON-LD specification says in https://www.w3.org/TR/json-ld/#terms that "
+                "keys are not allowed to be empty strings. The given @context object contained "
+                "an empty string as one of its keys"
+            )
+            continue
+        if key.startswith("@"):
+            continue
+        if isinstance(value, str):
+            prefix_map[key] = value
+        elif isinstance(value, dict) and value.get("@prefix") is True:
+            prefix_map[key] = value["@id"]
+    return prefix_map
 
 
 class Trie(UserDict[str, Record]):
