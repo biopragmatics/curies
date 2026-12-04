@@ -172,7 +172,7 @@ class TestValidation(unittest.TestCase):
                 Diagnostic(
                     prefix="nope",
                     uri_prefix="https://example.org/nope/",
-                    error="unknown CURIE prefix",
+                    error="unknown CURIE prefix and URI prefix",
                 ),
             ],
             messages,
