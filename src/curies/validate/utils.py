@@ -41,19 +41,24 @@ class Input(NamedTuple):
 Inputs: TypeAlias = Iterable[Input]
 
 
-class Diagnostic(BaseModel):
-    """A diagnostic."""
+class Expansion(BaseModel):
+    """An expansion from a CURIE prefix to a URI prefix."""
 
     prefix: str
     uri_prefix: str
+
+
+class Diagnostic(Expansion):
+    """A diagnostic."""
+
     error: str
     solution: str | None = None
     line: int | None = None
-    level: Severity
+    severity: Severity = "error"
 
 
 #: A mapping from severity to color
-LEVEL_TO_COLOR: dict[Severity, str] = {
+SEVERITY_TO_COLOR: dict[Severity, str] = {
     "warning": "yellow",
     "error": "red",
 }
@@ -93,7 +98,7 @@ def print_diagnostics(diagnostics: list[Diagnostic], *, tablefmt: str | None = N
         click.secho(format_diagnostics(diagnostics))
     else:
         click.echo(tabulate_diagnostics(diagnostics, tablefmt=tablefmt))
-    errors = sum(diagnostic.level == "error" for diagnostic in diagnostics)
+    errors = sum(diagnostic.severity == "error" for diagnostic in diagnostics)
     if errors:
         import sys
 
@@ -107,7 +112,7 @@ def _spacious_diagnostic(diagnostic: Diagnostic) -> str:
         s += f"[line {diagnostic.line}] "
 
     s += f"{diagnostic.prefix}: {diagnostic.uri_prefix}\n  "
-    s += click.style("issue: " + diagnostic.error, fg=LEVEL_TO_COLOR[diagnostic.level])
+    s += click.style("issue: " + diagnostic.error, fg=SEVERITY_TO_COLOR[diagnostic.severity])
 
     if diagnostic.solution:
         s += click.style("\n  suggestion: " + diagnostic.solution, fg="green")
@@ -167,14 +172,14 @@ def _get_diagnostic_for_found(
             prefix=curie_prefix,
             uri_prefix=uri_prefix,
             error="unknown CURIE prefix",
-            level="error",
+            severity="error",
         )
     else:
         if isinstance(suggestions, Record):
             solution = f"Switch to CURIE prefix {suggestions.prefix}, inferred from URI prefix"
-            level = "warning"
+            severity = "warning"
         else:
-            level = "error"
+            severity = "error"
             if len(suggestions) == 1:
                 solution = f"Consider switching to the more specific CURIE/URI prefix pair {suggestions[0].prefix}: `{suggestions[0].uri_prefix}`"
             else:
@@ -189,7 +194,7 @@ def _get_diagnostic_for_found(
             uri_prefix=uri_prefix,
             error="unknown CURIE prefix",
             solution=solution,
-            level=level,
+            severity=severity,
         )
 
 
@@ -207,7 +212,7 @@ def _get_diagnostic_for_missing(
             prefix=curie_prefix,
             uri_prefix=uri_prefix,
             error="unknown CURIE prefix",
-            level="error",
+            severity="error",
             line=line_number,
         )
     elif norm_prefix != curie_prefix:
@@ -216,7 +221,7 @@ def _get_diagnostic_for_missing(
             uri_prefix=uri_prefix,
             error="non-standard CURIE prefix",
             solution=f"Switch to prefix: {norm_prefix}",
-            level=unnormalized_severity or "warning",
+            severity=unnormalized_severity or "warning",
             line=line_number,
         )
     else:

@@ -3,7 +3,12 @@
 import unittest
 
 from curies import Converter, Record
-from curies.validate import Diagnostic, assert_diagnostics_equal, validate_jsonld
+from curies.validate import (
+    Diagnostic,
+    assert_diagnostics_equal,
+    validate_jsonld,
+    validate_prefix_map,
+)
 
 TEST_CONTEXT = {
     "@context": {
@@ -12,7 +17,15 @@ TEST_CONTEXT = {
     }
 }
 CONVERTER = Converter(
-    [Record(prefix="go", prefix_synonyms=["GO"], uri_prefix="https://purl.obolibrary.org/obo/GO_")]
+    [
+        Record(
+            prefix="GO",
+            prefix_synonyms=["go"],
+            uri_prefix="http://purl.obolibrary.org/obo/GO_",
+            uri_prefix_synonyms=["https://identifiers.org/GO:"],
+            pattern=None,
+        )
+    ]
 )
 
 
@@ -25,6 +38,108 @@ class TestValidation(unittest.TestCase):
         """Assert a list of diagnostics are equal by dumping them from Pydantic to dicts first."""
         assert_diagnostics_equal(self, expected, actual)
 
+    def test_correct(self) -> None:
+        """Test a correct prefix map."""
+        prefix_map = {"GO": "http://purl.obolibrary.org/obo/GO_"}
+        diagnostics = validate_prefix_map(CONVERTER, prefix_map)
+        self.assert_diagnostics_equal([], diagnostics)
+
+    def test_nonstandard_curie_prefix(self) -> None:
+        """Test a non-standard CURIE prefix."""
+        prefix_map = {"go": "http://purl.obolibrary.org/obo/GO_"}
+        diagnostics = validate_prefix_map(CONVERTER, prefix_map)
+        self.assert_diagnostics_equal(
+            [
+                Diagnostic(
+                    prefix="go",
+                    uri_prefix="http://purl.obolibrary.org/obo/GO_",
+                    error="non-standard CURIE prefix",
+                    solution="switch to prefix: GO",
+                    severity="error",
+                )
+            ],
+            diagnostics,
+        )
+
+    def test_resolved_curie_prefix(self) -> None:
+        """Test a missing prefix that is resolvable due to the URI prefix."""
+        prefix_map = {"nope": "http://purl.obolibrary.org/obo/GO_"}
+        diagnostics = validate_prefix_map(CONVERTER, prefix_map)
+        self.assert_diagnostics_equal(
+            [
+                Diagnostic(
+                    prefix="nope",
+                    uri_prefix="http://purl.obolibrary.org/obo/GO_",
+                    error="unknown CURIE prefix",
+                    solution="switch to prefix: GO",
+                )
+            ],
+            diagnostics,
+        )
+
+    def test_resolved_curie_prefix_2(self) -> None:
+        """Test a missing prefix that is resolvable due to the URI prefix synonym."""
+        prefix_map = {"nope": "https://identifiers.org/GO:"}
+        diagnostics = validate_prefix_map(CONVERTER, prefix_map)
+        self.assert_diagnostics_equal(
+            [
+                Diagnostic(
+                    prefix="nope",
+                    uri_prefix="https://identifiers.org/GO:",
+                    error="unknown CURIE prefix and non-standard URI prefix",
+                    solution="switch to CURIE prefix to GO and URI prefix to http://purl.obolibrary.org/obo/GO_",
+                )
+            ],
+            diagnostics,
+        )
+
+    def test_unknown(self) -> None:
+        """Test a missing prefix."""
+        prefix_map = {"ex": "https://example.org/"}
+        diagnostics = validate_prefix_map(CONVERTER, prefix_map)
+        self.assert_diagnostics_equal(
+            [
+                Diagnostic(
+                    prefix="ex",
+                    uri_prefix="https://example.org/",
+                    error="unknown CURIE and URI prefix",
+                )
+            ],
+            diagnostics,
+        )
+
+    def test_nonstandard_uri_prefix(self) -> None:
+        """Test a non-standard URI prefix."""
+        prefix_map = {"GO": "https://identifiers.org/GO:"}
+        diagnostics = validate_prefix_map(CONVERTER, prefix_map)
+        self.assert_diagnostics_equal(
+            [
+                Diagnostic(
+                    prefix="GO",
+                    uri_prefix="https://identifiers.org/GO:",
+                    error="non-standard URI prefix",
+                    solution="switch URI prefix to http://purl.obolibrary.org/obo/GO_",
+                )
+            ],
+            diagnostics,
+        )
+
+    def test_unknown_uri_prefix(self) -> None:
+        """Test an unknown URI prefix."""
+        prefix_map = {"GO": "https://example.org/GO:"}
+        diagnostics = validate_prefix_map(CONVERTER, prefix_map)
+        self.assert_diagnostics_equal(
+            [
+                Diagnostic(
+                    prefix="GO",
+                    uri_prefix="https://example.org/GO:",
+                    error="unknown URI prefix",
+                    solution="switch URI prefix to http://purl.obolibrary.org/obo/GO_",
+                )
+            ],
+            diagnostics,
+        )
+
     def test_validate_jsonld(self) -> None:
         """Test validating JSON-LD."""
         messages = validate_jsonld(CONVERTER, TEST_CONTEXT, unnormalized_severity="error")
@@ -35,13 +150,11 @@ class TestValidation(unittest.TestCase):
                     uri_prefix="https://purl.obolibrary.org/obo/GO_",
                     solution="Switch to prefix: go",
                     error="non-standard CURIE prefix",
-                    level="error",
                 ),
                 Diagnostic(
                     prefix="nope",
                     uri_prefix="https://example.org/nope/",
                     error="unknown CURIE prefix",
-                    level="error",
                 ),
             ],
             messages,
@@ -57,13 +170,13 @@ class TestValidation(unittest.TestCase):
                     uri_prefix="https://purl.obolibrary.org/obo/GO_",
                     solution="Switch to prefix: go",
                     error="non-standard CURIE prefix",
-                    level="warning",
+                    severity="warning",
                 ),
                 Diagnostic(
                     prefix="nope",
                     uri_prefix="https://example.org/nope/",
                     error="unknown CURIE prefix",
-                    level="error",
+                    severity="error",
                 ),
             ],
             messages,
