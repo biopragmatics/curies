@@ -19,6 +19,12 @@ CONVERTER = Converter(
 class TestValidation(unittest.TestCase):
     """Test case for validation utilities."""
 
+    def assert_diagnostics_equal(
+        self, expected: list[Diagnostic], actual: list[Diagnostic]
+    ) -> None:
+        """Assert a list of diagnostics are equal by dumping them from Pydantic to dicts first."""
+        assert_diagnostics_equal(self, expected, actual)
+
     def test_validate_jsonld(self) -> None:
         """Test validating JSON-LD."""
         messages = validate_jsonld(CONVERTER, TEST_CONTEXT, unnormalized_severity="error")
@@ -62,9 +68,3 @@ class TestValidation(unittest.TestCase):
             ],
             messages,
         )
-
-    def assert_diagnostics_equal(
-        self, expected: list[Diagnostic], actual: list[Diagnostic]
-    ) -> None:
-        """Assert a list of diagnostics are equal by dumping them from Pydantic to dicts first."""
-        assert_diagnostics_equal(self, expected, actual)
