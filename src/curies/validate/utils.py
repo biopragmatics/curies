@@ -60,7 +60,7 @@ def format_diagnostics(diagnostics: list[Diagnostic]) -> str:
     return "\n".join(_spacious_diagnostic(diagnostic) for diagnostic in diagnostics)
 
 
-def tabulate_diagnostics(diagnostics: list[Diagnostic], tablefmt: str | None = None) -> str:
+def tabulate_diagnostics(diagnostics: list[Diagnostic], *, tablefmt: str | None = None) -> str:
     """Format diagnostics into a table using :mod:`tabulate`."""
     from tabulate import tabulate
 
@@ -111,6 +111,7 @@ def _spacious_diagnostic(diagnostic: Diagnostic) -> str:
 
 
 def _get_suggestions(converter: Converter, query_uri_prefix: str) -> list[Record] | Record:
+    # FIXME increaase performance
     suggestions = []
     for record in converter.records:
         if query_uri_prefix == record.uri_prefix or query_uri_prefix in record.uri_prefix_synonyms:
