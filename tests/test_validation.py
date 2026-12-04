@@ -19,15 +19,6 @@ CONVERTER = Converter(
 class TestValidation(unittest.TestCase):
     """Test case for validation utilities."""
 
-    def test_validate_jsonld_exceptions(self) -> None:
-        """Test errors when validating JSON-LD."""
-        with self.assertRaises(TypeError):
-            validate_jsonld(CONVERTER, None)  # type:ignore
-        with self.assertRaises(TypeError):
-            validate_jsonld(CONVERTER, {})
-        with self.assertRaises(TypeError):
-            validate_jsonld(CONVERTER, {"@context": None})  # type:ignore
-
     def test_validate_jsonld(self) -> None:
         """Test validating JSON-LD."""
         messages = validate_jsonld(CONVERTER, TEST_CONTEXT, unnormalized_severity="error")

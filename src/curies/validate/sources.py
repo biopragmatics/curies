@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import json
-from collections.abc import Mapping
 from pathlib import Path
 from textwrap import dedent
-from typing import IO, NotRequired, TypedDict, Unpack, cast
+from typing import IO, Any, NotRequired, TypedDict, Unpack, cast
 
 from .utils import Diagnostic, Input, Inputs, Severity, iter_diagnostics
-from ..api import Converter
+from ..api import Converter, LocationOr, _get_jsonld
 
 __all__ = [
     "ValidateKwargs",
@@ -50,39 +48,10 @@ def validate_prefix_map(
 
 
 def validate_jsonld(
-    converter: Converter,
-    obj: str | Mapping[str, Mapping[str, str]],
-    **kwargs: Unpack[ValidateKwargs],
+    converter: Converter, obj: LocationOr[dict[str, Any]], **kwargs: Unpack[ValidateKwargs]
 ) -> list[Diagnostic]:
     """Validate a JSON-LD object."""
     return validate_prefix_map(converter, _get_jsonld(obj), **kwargs)
-
-
-def _get_jsonld(obj: str | Mapping[str, Mapping[str, str]]) -> dict[str, str]:
-    if isinstance(obj, str):
-        if obj.startswith(("http://", "https://")):
-            import requests
-
-            res = requests.get(obj, timeout=15)
-            res.raise_for_status()
-            obj = res.json()
-        else:
-            path = Path(obj).resolve()
-            if not path.is_file():
-                raise ValueError
-            obj = json.loads(path.read_text())
-
-    if not isinstance(obj, dict):
-        raise TypeError("data is not a dictionary")
-    context_inner = obj.get("@context")
-    if context_inner is None:
-        raise TypeError("data is missing a @context field")
-    if not isinstance(context_inner, dict):
-        raise TypeError(f"@context is not a dictionary: {context_inner}")
-
-    # TODO reuse from curies package
-    # TODO unpack prefixes with "@prefix": true
-    return context_inner
 
 
 def validate_ttl(

@@ -1473,23 +1473,7 @@ class Converter:
             https://www.w3.org/TR/json-ld11/#the-context defines the ``@context`` aspect
             of JSON-LD
         """
-        prefix_map = {}
-        for key, value in _prepare(data)["@context"].items():
-            # TODO how to handle key == "@base"?
-            if not key:
-                logger.warning(
-                    "The JSON-LD specification says in https://www.w3.org/TR/json-ld/#terms that "
-                    "keys are not allowed to be empty strings. The given @context object contained "
-                    "an empty string as one of its keys"
-                )
-                continue
-            if key.startswith("@"):
-                continue
-            if isinstance(value, str):
-                prefix_map[key] = value
-            elif isinstance(value, dict) and value.get("@prefix") is True:
-                prefix_map[key] = value["@id"]
-        return cls.from_prefix_map(prefix_map, **kwargs)
+        return cls.from_prefix_map(_get_jsonld(data), **kwargs)
 
     @classmethod
     def from_jsonld_github(
@@ -3415,6 +3399,26 @@ def _converter_from_validation_info(info: core_schema.ValidationInfo) -> Convert
         return context.get("converter")
     else:
         raise TypeError
+
+
+def _get_jsonld(data: LocationOr[dict[str, Any]]) -> dict[str, str]:
+    prefix_map = {}
+    for key, value in _prepare(data)["@context"].items():
+        # TODO how to handle key == "@base"?
+        if not key:
+            logger.warning(
+                "The JSON-LD specification says in https://www.w3.org/TR/json-ld/#terms that "
+                "keys are not allowed to be empty strings. The given @context object contained "
+                "an empty string as one of its keys"
+            )
+            continue
+        if key.startswith("@"):
+            continue
+        if isinstance(value, str):
+            prefix_map[key] = value
+        elif isinstance(value, dict) and value.get("@prefix") is True:
+            prefix_map[key] = value["@id"]
+    return prefix_map
 
 
 class Trie(UserDict[str, Record]):
