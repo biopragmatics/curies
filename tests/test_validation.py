@@ -57,6 +57,7 @@ class TestValidation(unittest.TestCase):
 
     def test_clash(self) -> None:
         """Test a non-standard CURIE prefix."""
+        # FIXME this should suggest fixing the prefix to match the URI, and should also consider non-standardized URIs
         prefix_map = {"CHEBI": "http://purl.obolibrary.org/obo/GO_"}
         diagnostics = validate_prefix_map(CONVERTER, prefix_map)
         self._assert_diagnostic(
@@ -119,7 +120,7 @@ class TestValidation(unittest.TestCase):
                 Diagnostic(
                     prefix="ex",
                     uri_prefix="https://example.org/",
-                    error="unknown CURIE and URI prefix",
+                    error="unknown CURIE prefix and URI prefix",
                 )
             ],
             diagnostics,

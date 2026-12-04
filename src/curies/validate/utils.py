@@ -137,7 +137,7 @@ def iter_diagnostics(
 ) -> Iterable[Diagnostic]:
     """Get diagnostics for the given inputs."""
     if unnormalized_severity is None:
-        unnormalized_severity = "warning"
+        unnormalized_severity = "error"
     for inp in inputs:
         if diagnostic := _get_diagnostic(
             inp, converter, unnormalized_severity=unnormalized_severity
@@ -163,20 +163,19 @@ def _get_diagnostic(
             severity=severity,
         )
 
-    curie_prefix_record = converter._prefix_to_record.get(inp.prefix)
-    uri_prefix_record = converter._uri_prefix_to_record.get(inp.uri_prefix)
-    if (
-        curie_prefix_record is not None
-        and uri_prefix_record is not None
-        and curie_prefix_record.prefix != uri_prefix_record.prefix
-    ):
+    record = converter.get_record(inp.prefix, strict=False)
+    uri_prefix_record = converter.get_record_by_uri_prefix(inp.uri_prefix, strict=False)
+
+    if record is None:
+        if uri_prefix_record is None:
+            return _diagnostic("unknown CURIE prefix and URI prefix")
+        record = uri_prefix_record
+    elif uri_prefix_record is not None and record.prefix != uri_prefix_record.prefix:
         return _diagnostic(CLASH_MSG)
 
-    norm_curie_prefix = converter.standardize_prefix(inp.prefix, strict=False, passthrough=False)
+    norm_curie_prefix = converter.standardize_prefix(inp.prefix)
     curie_prefix_already_standardized = norm_curie_prefix == inp.prefix
-    norm_uri_prefix = converter.standardize_uri_prefix(
-        inp.uri_prefix, strict=False, passthrough=False
-    )
+    norm_uri_prefix = converter.standardize_uri_prefix(inp.uri_prefix)
     uri_prefix_already_standardized = norm_uri_prefix == inp.uri_prefix
 
     if norm_curie_prefix is None and norm_uri_prefix is None:
@@ -187,38 +186,40 @@ def _get_diagnostic(
         elif curie_prefix_already_standardized:
             return _diagnostic(
                 "non-standard URI prefix",
-                solution=f"use URI prefix `{norm_uri_prefix}`",
+                solution=f"use URI prefix `{record.uri_prefix}`",
                 severity=unnormalized_severity,
             )
         elif uri_prefix_already_standardized:
             return _diagnostic(
                 "non-standard CURIE prefix",
-                solution=f"use CURIE prefix `{norm_curie_prefix}`",
+                solution=f"use CURIE prefix `{record.prefix}`",
                 severity=unnormalized_severity,
             )
         else:
             return _diagnostic(
                 "non-standard CURIE and URI prefix",
-                solution=f"use CURIE prefix `{norm_curie_prefix}` and URI prefix `{norm_uri_prefix}`",
+                solution=f"use CURIE prefix `{record.prefix}` and URI prefix `{record.uri_prefix}`",
                 severity=unnormalized_severity,
             )
     elif norm_curie_prefix is None:
         if uri_prefix_already_standardized:
             return _diagnostic(
-                "unknown CURIE prefix", solution=f"use CURIE prefix `{norm_curie_prefix}`"
+                "unknown CURIE prefix", solution=f"use CURIE prefix `{record.prefix}`"
             )
         else:
             return _diagnostic(
                 "unknown CURIE prefix and non-standard URI prefix",
-                solution=f"use CURIE prefix `{norm_curie_prefix}` and URI prefix `{norm_uri_prefix}`",
+                solution=f"use CURIE prefix `{record.prefix}` and URI prefix `{record.uri_prefix}`",
             )
     else:  # norm_uri_prefix is None
         if curie_prefix_already_standardized:
-            return _diagnostic("unknown URI prefix", solution=f"use URI prefix `{norm_uri_prefix}`")
+            return _diagnostic(
+                "unknown URI prefix", solution=f"use URI prefix `{record.uri_prefix}`"
+            )
         else:
             return _diagnostic(
                 "non-standard CURIE prefix and unknown URI prefix",
-                solution=f"use CURIE prefix `{norm_curie_prefix}` and URI prefix `{norm_uri_prefix}`",
+                solution=f"use CURIE prefix `{record.prefix}` and URI prefix `{record.uri_prefix}`",
             )
 
 

@@ -2815,6 +2815,27 @@ class Converter:
             raise KeyError(f"could not find prefix: {prefix}")
         return None
 
+    # docstr-coverage:excused `overload`
+    @overload
+    def get_record_by_uri_prefix(
+        self, uri_prefix: str, *, strict: Literal[True] = True
+    ) -> Record: ...
+
+    # docstr-coverage:excused `overload`
+    @overload
+    def get_record_by_uri_prefix(
+        self, uri_prefix: str, *, strict: Literal[False] = False
+    ) -> Record | None: ...
+
+    def get_record_by_uri_prefix(self, uri_prefix: str, *, strict: bool = False) -> Record | None:
+        """Get the record for the URI prefix."""
+        rv = self._uri_prefix_to_record.get(uri_prefix)
+        if rv is not None:
+            return rv
+        if strict:
+            raise KeyError(f"could not find URI prefix: {uri_prefix}")
+        return None
+
     def get_subconverter(self, prefixes: Iterable[str]) -> Converter:
         r"""Get a converter with a subset of prefixes.
 
