@@ -87,6 +87,7 @@ typing = [
     "types-Markdown",
     "types-defusedxml",
     "types-tqdm",
+    "types-tabulate",
     "httpx",
     "httpx2",
 ]

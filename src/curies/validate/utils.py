@@ -1,0 +1,218 @@
+"""Utilities for validation."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Literal, NamedTuple, TypeAlias
+
+import click
+from pydantic import BaseModel
+
+from ..api import Converter, Record
+
+__all__ = [
+    "Diagnostic",
+    "Input",
+    "Inputs",
+    "Severity",
+    "format_diagnostics",
+    "iter_diagnostics",
+    "print_diagnostics",
+    "tabulate_diagnostics",
+]
+
+#: The severity of a given diagnostic
+Severity: TypeAlias = Literal["warning", "error"]
+
+
+class Input(NamedTuple):
+    """An input for a diagnostic."""
+
+    prefix: str
+    uri_prefix: str
+    line_number: int | None
+
+
+#: An iterable of inputs for diagnostics
+Inputs: TypeAlias = Iterable[Input]
+
+
+class Diagnostic(BaseModel):
+    """A diagnostic."""
+
+    prefix: str
+    uri_prefix: str
+    error: str
+    solution: str | None = None
+    line: int | None = None
+    level: Severity
+
+
+#: A mapping from severity to color
+LEVEL_TO_COLOR: dict[Severity, str] = {
+    "warning": "yellow",
+    "error": "red",
+}
+
+
+def format_diagnostics(diagnostics: list[Diagnostic]) -> str:
+    """Format diagnostics as a human-readable string."""
+    return "\n".join(_spacious_diagnostic(diagnostic) for diagnostic in diagnostics)
+
+
+def tabulate_diagnostics(diagnostics: list[Diagnostic], tablefmt: str | None = None) -> str:
+    """Format diagnostics into a table using :mod:`tabulate`."""
+    from tabulate import tabulate
+
+    rows = [
+        (
+            diagnostic.prefix,
+            f"`{diagnostic.uri_prefix}`" if tablefmt == "rst" else diagnostic.uri_prefix,
+            diagnostic.error,
+            diagnostic.solution or "",
+        )
+        for diagnostic in diagnostics
+    ]
+    return (
+        tabulate(
+            rows,
+            headers=["prefix", "uri_prefix", "issue", "solution"],
+            tablefmt=tablefmt or "github",
+        )
+        + "\n"
+    )
+
+
+def print_diagnostics(diagnostics: list[Diagnostic], *, tablefmt: str | None = None) -> None:
+    """Print diagnostics to the console using :func:`click.secho`."""
+    if tablefmt is None:
+        click.secho(format_diagnostics(diagnostics))
+    else:
+        click.echo(tabulate_diagnostics(diagnostics, tablefmt=tablefmt))
+    errors = sum(diagnostic.level == "error" for diagnostic in diagnostics)
+    if errors:
+        import sys
+
+        click.secho(f"\nfailed with {errors:,} errors", fg="red")
+        sys.exit(1)
+
+
+def _spacious_diagnostic(diagnostic: Diagnostic) -> str:
+    s = ""
+    if diagnostic.line:
+        s += f"[line {diagnostic.line}] "
+
+    s += f"{diagnostic.prefix}: {diagnostic.uri_prefix}\n  "
+    s += click.style("issue: " + diagnostic.error, fg=LEVEL_TO_COLOR[diagnostic.level])
+
+    if diagnostic.solution:
+        s += click.style("\n  suggestion: " + diagnostic.solution, fg="green")
+    return s + "\n"
+
+
+def _get_suggestions(converter: Converter, query_uri_prefix: str) -> list[Record] | Record:
+    suggestions = []
+    for record in converter.records:
+        if query_uri_prefix == record.uri_prefix or query_uri_prefix in record.uri_prefix_synonyms:
+            return record
+        elif record.uri_prefix.startswith(query_uri_prefix) or any(
+            s.startswith(query_uri_prefix) for s in record.uri_prefix_synonyms
+        ):
+            suggestions.append(record)
+    return suggestions
+
+
+def iter_diagnostics(
+    converter: Converter,
+    inputs: Inputs,
+    *,
+    unnormalized_severity: Severity | None = None,
+) -> Iterable[Diagnostic]:
+    """Get diagnostics for the given inputs."""
+    # TODO need to implement URI prefix normalization and errors
+    for curie_prefix, uri_prefix, line_number in inputs:
+        if curie_prefix in converter.get_prefixes():
+            yield _get_diagnostic_for_found(
+                curie_prefix=curie_prefix,
+                uri_prefix=uri_prefix,
+                converter=converter,
+                line_number=line_number,
+            )
+        elif diagnostic := _get_diagnostic_for_missing(
+            curie_prefix,
+            uri_prefix,
+            converter=converter,
+            unnormalized_severity=unnormalized_severity,
+            line_number=line_number,
+        ):
+            yield diagnostic
+
+
+def _get_diagnostic_for_found(
+    curie_prefix: str,
+    uri_prefix: str,
+    *,
+    converter: Converter,
+    line_number: int | None = None,
+) -> Diagnostic:
+    suggestions = _get_suggestions(converter, uri_prefix)
+    if not suggestions:
+        return Diagnostic(
+            line=line_number,
+            prefix=curie_prefix,
+            uri_prefix=uri_prefix,
+            error="unknown CURIE prefix",
+            level="error",
+        )
+    else:
+        if isinstance(suggestions, Record):
+            solution = f"Switch to CURIE prefix {suggestions.prefix}, inferred from URI prefix"
+            level = "warning"
+        else:
+            level = "error"
+            if len(suggestions) == 1:
+                solution = f"Consider switching to the more specific CURIE/URI prefix pair {suggestions[0].prefix}: `{suggestions[0].uri_prefix}`"
+            else:
+                solution = (
+                    "Consider switching one of these more specific CURIE/URI prefix pairs:\n\n"
+                )
+                for suggestion in suggestions:
+                    solution += f"  {suggestion.prefix}: `{suggestion.uri_prefix}`\n"
+        return Diagnostic(
+            line=line_number,
+            prefix=curie_prefix,
+            uri_prefix=uri_prefix,
+            error="unknown CURIE prefix",
+            solution=solution,
+            level=level,
+        )
+
+
+def _get_diagnostic_for_missing(
+    curie_prefix: str,
+    uri_prefix: str,
+    *,
+    converter: Converter,
+    unnormalized_severity: Severity | None = None,
+    line_number: int | None = None,
+) -> Diagnostic | None:
+    norm_prefix = converter.standardize_prefix(curie_prefix, strict=False, passthrough=False)
+    if norm_prefix is None:
+        return Diagnostic(
+            prefix=curie_prefix,
+            uri_prefix=uri_prefix,
+            error="unknown CURIE prefix",
+            level="error",
+            line=line_number,
+        )
+    elif norm_prefix != curie_prefix:
+        return Diagnostic(
+            prefix=curie_prefix,
+            uri_prefix=uri_prefix,
+            error="non-standard CURIE prefix",
+            solution=f"Switch to prefix: {norm_prefix}",
+            level=unnormalized_severity or "warning",
+            line=line_number,
+        )
+    else:
+        return None
