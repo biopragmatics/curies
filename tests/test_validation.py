@@ -12,7 +12,7 @@ from curies.validate import (
 
 TEST_CONTEXT = {
     "@context": {
-        "GO": "https://purl.obolibrary.org/obo/GO_",
+        "GO": "http://purl.obolibrary.org/obo/GO_",
         "nope": "https://example.org/nope/",
     }
 }

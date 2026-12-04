@@ -882,6 +882,14 @@ class PrefixStandardizationError(StandardizationError):
     """An error raise when a prefix can't be standardized."""
 
 
+class CURIEPrefixStandardizationError(PrefixStandardizationError):
+    """An error raise when a CURIE prefix can't be standardized."""
+
+
+class URIPrefixStandardizationError(PrefixStandardizationError):
+    """An error raise when a URI prefix can't be standardized."""
+
+
 class IdentifierStandardizationError(StandardizationError):
     """An error raise when an identifier can't be standardized."""
 
@@ -2361,9 +2369,44 @@ class Converter:
         if record:
             return record.prefix
         if strict:
-            raise PrefixStandardizationError(prefix)
+            raise CURIEPrefixStandardizationError(prefix)
         if passthrough:
             return prefix
+        return None
+
+    # docstr-coverage:excused `overload`
+    @overload
+    def standardize_uri_prefix(
+        self, uri_prefix: str, *, strict: Literal[True] = True, passthrough: bool = False
+    ) -> str: ...
+
+    # docstr-coverage:excused `overload`
+    @overload
+    def standardize_uri_prefix(
+        self, uri_prefix: str, *, strict: Literal[False] = False, passthrough: Literal[True] = True
+    ) -> str: ...
+
+    # docstr-coverage:excused `overload`
+    @overload
+    def standardize_uri_prefix(
+        self,
+        uri_prefix: str,
+        *,
+        strict: Literal[False] = False,
+        passthrough: Literal[False] = False,
+    ) -> str | None: ...
+
+    def standardize_uri_prefix(
+        self, uri_prefix: str, *, strict: bool = False, passthrough: bool = False
+    ) -> str | None:
+        """Standardize a URI prefix."""
+        record = self._uri_prefix_to_record.get(uri_prefix)
+        if record:
+            return record.uri_prefix
+        if strict:
+            raise URIPrefixStandardizationError(uri_prefix)
+        if passthrough:
+            return uri_prefix
         return None
 
     # docstr-coverage:excused `overload`

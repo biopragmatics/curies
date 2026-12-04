@@ -139,23 +139,65 @@ def iter_diagnostics(
     unnormalized_severity: Severity | None = None,
 ) -> Iterable[Diagnostic]:
     """Get diagnostics for the given inputs."""
-    # TODO need to implement URI prefix normalization and errors
-    for curie_prefix, uri_prefix, line_number in inputs:
-        if curie_prefix in converter.get_prefixes():
-            yield _get_diagnostic_for_found(
-                curie_prefix=curie_prefix,
-                uri_prefix=uri_prefix,
-                converter=converter,
-                line_number=line_number,
-            )
-        elif diagnostic := _get_diagnostic_for_missing(
-            curie_prefix,
-            uri_prefix,
-            converter=converter,
-            unnormalized_severity=unnormalized_severity,
-            line_number=line_number,
-        ):
+    for inp in inputs:
+        if diagnostic := _get_diagnostic(inp, converter, unnormalized_severity):
             yield diagnostic
+
+
+def _get_diagnostic(
+    inp: Input, converter: Converter, unnormalized_severity: Severity | None = None
+) -> Diagnostic | None:
+    norm_curie_prefix = converter.standardize_prefix(inp.prefix, strict=False)
+    norm_uri_prefix = converter.standardize_uri_prefix(inp.uri_prefix, strict=False)
+
+    def _diagnostic(
+        error: str, *, solution: str | None = None, severity: Severity = "error"
+    ) -> Diagnostic:
+        return Diagnostic(
+            line=inp.line_number,
+            prefix=inp.prefix,
+            uri_prefix=inp.uri_prefix,
+            error=error,
+            solution=solution,
+            severity=severity,
+        )
+
+    if norm_curie_prefix is None and norm_uri_prefix is None:
+        return _diagnostic("unknown CURIE and URI prefix")
+    elif norm_curie_prefix is not None and norm_uri_prefix is not None:
+        if norm_curie_prefix == inp.prefix and norm_uri_prefix == inp.uri_prefix:
+            return None  # we have a perfect record! no diagnostic emitted
+        elif norm_curie_prefix != inp.prefix and norm_uri_prefix != inp.uri_prefix:
+            return _diagnostic(
+                "non-standard CURIE and URI prefix",
+                solution=f"use CURIE prefix `{norm_curie_prefix}` and URI prefix `{norm_uri_prefix}`",
+            )
+        elif norm_uri_prefix != inp.uri_prefix:
+            return _diagnostic(
+                "non-standard CURIE prefix", solution=f"use CURIE prefix `{norm_curie_prefix}`"
+            )
+        else:  # norm_uri_prefix != inp.uri_prefix
+            return _diagnostic(
+                "non-standard URI prefix", solution=f"use URI prefix `{norm_uri_prefix}`"
+            )
+    elif norm_curie_prefix is not None:  # and norm_uri_prefix is None
+        if norm_curie_prefix != inp.prefix:
+            return _diagnostic(
+                "non-standard CURIE prefix and unknown URI prefix",
+                solution=f"use CURIE prefix `{norm_curie_prefix}` and URI prefix `{norm_uri_prefix}`",
+            )
+        else:
+            return _diagnostic("unknown URI prefix", solution=f"use URI prefix `{norm_uri_prefix}`")
+    else:  # norm_curie_prefix is None and norm_uri_prefix is not None
+        if norm_uri_prefix != inp.uri_prefix:
+            return _diagnostic(
+                "unknown CURIE prefix and non-standard URI prefix",
+                solution=f"use CURIE prefix `{norm_curie_prefix}` and URI prefix `{norm_uri_prefix}`",
+            )
+        else:
+            return _diagnostic(
+                "unknown CURIE prefix", solution=f"use CURIE prefix `{norm_curie_prefix}`"
+            )
 
 
 def _get_diagnostic_for_found(
