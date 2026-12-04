@@ -129,7 +129,7 @@ def _get_suggestions(converter: Converter, query_uri_prefix: str) -> list[Record
 
 def iter_diagnostics(
     converter: Converter,
-    inputs: Inputs,
+    inputs: Iterable[Input],
     *,
     unnormalized_severity: Severity | None = None,
 ) -> Iterable[Diagnostic]:

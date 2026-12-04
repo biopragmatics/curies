@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
 from textwrap import dedent
 from typing import IO, Any, NotRequired, TypedDict, Unpack, cast
 
-from .utils import Diagnostic, Input, Inputs, Severity, iter_diagnostics
+from .utils import Diagnostic, Input, Severity, iter_diagnostics
 from ..api import Converter, LocationOr, _get_jsonld
 
 __all__ = [
@@ -61,7 +62,7 @@ def validate_ttl(
     return list(iter_diagnostics(converter=converter, inputs=_get_ttl_inputs(url), **kwargs))
 
 
-def _get_ttl_inputs(url: str) -> Inputs:
+def _get_ttl_inputs(url: str) -> Iterable[Input]:
     import requests
 
     with requests.get(url, stream=True, timeout=15) as res:

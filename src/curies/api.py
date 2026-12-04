@@ -83,6 +83,8 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 X = TypeVar("X")
+
+#: A generic for a location or something else
 LocationOr: TypeAlias = str | Path | X
 
 #: A hint for a URI, must include a str() method that does the expected thing
