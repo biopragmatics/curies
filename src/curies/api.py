@@ -3255,15 +3255,6 @@ def _get_expanded_term(
     else:
         raise ValueError(f"unhandled JSON-LD version: {jsonld_version}")
 
-    rv = {"@prefix": True, "@id": record.uri_prefix}
-    # TODO add an @context inside here to somehow capture the pattern, if available
-    # if record.pattern:
-    #     rv["@context"] = {
-    #         "sh": "http://www.w3.org/ns/shacl#",
-    #         "sh:pattern": record.pattern,
-    #     }
-    return rv
-
 
 def write_shacl(
     converter: Converter,
