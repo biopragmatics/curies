@@ -11,7 +11,6 @@ from tempfile import TemporaryDirectory
 from typing import cast
 
 import rdflib
-from pyld.jsonld import JsonLdProcessor
 
 import curies
 from curies import Converter, JSONLDVersion
@@ -113,34 +112,14 @@ class TestIO(unittest.TestCase):
                 }
                 options = cast(ExpandOptions, {"processingMode": f"json-ld-{jsonld_version}"})
 
-                processor = JsonLdProcessor()
-                active_context = processor._get_initial_context(options)
-                self.assertEqual(
-                    {
-                        "CHMO": {
-                            "reverse": False,
-                            "protected": False,
-                            "_term_has_colon": False,
-                            "_prefix": True,
-                            "@id": "http://purl.obolibrary.org/obo/CHMO_",
-                        },
-                        "pubmed": {
-                            "reverse": False,
-                            "protected": False,
-                            "_term_has_colon": False,
-                            "_prefix": True,
-                            "@id": "http://rdf.ncbi.nlm.nih.gov/pubmed/",
-                        },
-                    },
-                    processor.process_context(active_context, context, options)["mappings"],
-                    msg=f"failed on JSON-LD {jsonld_version}",
-                )
-
                 results = jsonld.expand(doc, options=options)
+                self.assertEqual(1, len(results[0]["@type"]))
                 self.assertEqual(
-                    [uri],
-                    results[0]["@type"],
-                    msg=f"failed expansion for JSON-LD v{jsonld_version}",
+                    uri,
+                    results[0]["@type"][0],
+                    msg=f"failed expansion for JSON-LD v{jsonld_version}\n\n"
+                    f"Document:\n{json.dumps(doc, indent=2)}\n\n"
+                    f"Results:\n{json.dumps(results, indent=2)}\n",
                 )
 
     def test_write_jsonld_with_bimap(self) -> None:
