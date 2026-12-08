@@ -250,6 +250,7 @@ intersphinx_mapping = {
     "prefixmaps": ("https://linkml.io/prefixmaps", None),
     "rdflib": ("https://rdflib.readthedocs.io/en/stable", None),
     "sssom": ("https://mapping-commons.github.io/sssom-py", None),
+    "pyld": ("https://digitalbazaar.github.io/pyld", None),
     # "sqlalchemy": ("https://docs.sqlalchemy.org/en/20", None),
     # "sqlmodel": ("https://sqlmodel.tiangolo.com", None),
 }

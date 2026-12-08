@@ -1,10 +1,12 @@
 """Idiomatic conversion between URIs and compact URIs (CURIEs)."""
 
 from .api import (
+    GEN_DELIM_CHARACTER,
     Converter,
     DuplicatePrefixes,
     DuplicateURIPrefixes,
     DuplicateValueError,
+    JSONLDVersion,
     NamableReference,
     NamedReference,
     Prefix,
@@ -49,10 +51,12 @@ from .triples import Triple
 from .version import get_version
 
 __all__ = [
+    "GEN_DELIM_CHARACTER",
     "Converter",
     "DuplicatePrefixes",
     "DuplicateURIPrefixes",
     "DuplicateValueError",
+    "JSONLDVersion",
     "NamableReference",
     "NamedReference",
     "PostprocessingRewrites",

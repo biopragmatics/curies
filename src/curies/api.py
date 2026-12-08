@@ -51,10 +51,12 @@ if TYPE_CHECKING:  # pragma: no cover
     from .triples import Triple
 
 __all__ = [
+    "GEN_DELIM_CHARACTER",
     "Converter",
     "DuplicatePrefixes",
     "DuplicateURIPrefixes",
     "DuplicateValueError",
+    "JSONLDVersion",
     "NamableReference",
     "NamedReference",
     "NoCURIEDelimiterError",
@@ -3155,13 +3157,85 @@ def _ensure_path(path: str | Path) -> Path:
     return path
 
 
+#: Permissible JSON-LD version strings
+JSONLDVersion = Literal["1.0", "1.1"]
+
+
 def get_jsonld_context(
-    converter: Converter, *, expand: bool = False, include_synonyms: bool = False
+    converter: Converter,
+    *,
+    include_synonyms: bool = False,
+    jsonld_version: JSONLDVersion | None = None,
+    allow_jsonld_10_undefined_behavior: bool = False,
 ) -> dict[str, Any]:
-    """Get a JSON-LD context based on the converter."""
+    """Get a JSON-LD context based on the converter.
+
+    :param converter: The converter to export
+    :param include_synonyms: If true, includes CURIE prefix synonyms. URI prefix
+        synonyms are not output.
+    :param jsonld_version: The JSON-LD version to use. If not given, defaults to the
+        latest, JSON-LD 1.1.
+    :param allow_jsonld_10_undefined_behavior: JSON-LD 1.0 does not explicitly define
+        behavior for URI prefixes defined in the ``@context`` that do not end with one
+        of the six allowed gen-delim characters (c.f. :data:`GEN_DELIM_CHARACTER`).
+        While in theory, they should be expanded normally, implementations like
+        :mod:`pyld.jsonld.expand` fail to expand CURIEs whose corresponding URI prefix.
+        Therefore, by default, an exception is raised unless you opt into allowing
+        undefined behavior with this flag.
+
+    .. seealso::
+
+        :func:`write_jsonld_context`.
+
+    The following example shows writing a JSON-LD context:
+
+    >>> import curies
+    >>> converter = curies.load_prefix_map(
+    ...     {
+    ...         "pubmed": "https://pubmed.ncbi.nlm.nih.gov/",
+    ...     }
+    ... )
+    >>> curies.get_jsonld_context(converter)
+    {'pubmed': 'https://pubmed.ncbi.nlm.nih.gov/'}
+
+    If you have URI prefixes that don't end in one of the six delimiter characters
+    defined in `RFC 3986 <https://www.rfc-editor.org/info/rfc3986/#section-2.2>`_, then
+    it will automatically get expanded into an object with a ``@prefix`` and ``@id`` key
+    for JSON-LD 1.1:
+
+    >>> import curies
+    >>> converter = curies.load_prefix_map(
+    ...     {
+    ...         "CHEBI": "http://purl.obolibrary.org/obo/CHEBI_",
+    ...     }
+    ... )
+    >>> curies.get_jsonld_context(converter)
+    {'CHEBI': {'@id': 'http://purl.obolibrary.org/obo/CHEBI_', '@prefix': true}}
+
+    If you are working with JSON-LD 1.0, then this behavior is undefined. You can use
+    ``allow_jsonld_10_undefined_behavior`` which will result in output without the
+    object with ``@prefix``:
+
+    >>> import curies
+    >>> converter = curies.load_prefix_map(
+    ...     {
+    ...         "CHEBI": "http://purl.obolibrary.org/obo/CHEBI_",
+    ...     }
+    ... )
+    >>> curies.get_jsonld_context(
+    ...     converter,
+    ...     jsonld_version="1.0",
+    ...     allow_jsonld_10_undefined_behavior=True,
+    ... )
+    {'CHEBI': 'http://purl.obolibrary.org/obo/CHEBI_'}
+    """
     context = {}
     for record in converter.records:
-        term = _get_expanded_term(record, expand=expand)
+        term = _get_expanded_term(
+            record,
+            jsonld_version=jsonld_version,
+            allow_jsonld_10_undefined_behavior=allow_jsonld_10_undefined_behavior,
+        )
         context[record.prefix] = term
         if include_synonyms:
             for prefix_synonym in record.prefix_synonyms:
@@ -3174,7 +3248,8 @@ def write_jsonld_context(
     path: str | Path,
     *,
     include_synonyms: bool = False,
-    expand: bool = False,
+    jsonld_version: JSONLDVersion | None = None,
+    allow_jsonld_10_undefined_behavior: bool = False,
 ) -> None:
     """Write the converter's bijective map as a JSON-LD context to a file.
 
@@ -3182,11 +3257,41 @@ def write_jsonld_context(
     :param path: The path to a file to write to
     :param include_synonyms: If true, includes CURIE prefix synonyms. URI prefix
         synonyms are not output.
-    :param expand: If False, output a dictionary-like ``@context`` element. If True, use
-        ``@prefix`` and ``@id`` as keys for the CURIE prefix and URI prefix,
-        respectively, to maximize compatibility.
+    :param jsonld_version: The JSON-LD version to use. If not given, defaults to the
+        latest, JSON-LD 1.1.
+    :param allow_jsonld_10_undefined_behavior: JSON-LD 1.0 does not explicitly define
+        behavior for URI prefixes defined in the ``@context`` that do not end with one
+        of the six allowed gen-delim characters (c.f. :data:`GEN_DELIM_CHARACTER`).
+        While in theory, they should be expanded normally, implementations like
+        :mod:`pyld.jsonld.expand` fail to expand CURIEs whose corresponding URI prefix.
+        Therefore, by default, an exception is raised unless you opt into allowing
+        undefined behavior with this flag.
 
     The following example shows writing a JSON-LD context:
+
+    .. code-block:: python
+
+        import curies
+
+        converter = curies.load_prefix_map(
+            {
+                "pubmed": "https://pubmed.ncbi.nlm.nih.gov/",
+            }
+        )
+        curies.write_jsonld_context(converter, "example_context.json")
+
+    .. code-block:: json
+
+        {
+          "@context": {
+            "pubmed": "https://pubmed.ncbi.nlm.nih.gov/"
+          }
+        }
+
+    If you have URI prefixes that don't end in one of the six delimiter characters
+    defined in `RFC 3986 <https://www.rfc-editor.org/info/rfc3986/#section-2.2>`, then
+    it will automatically get expanded into an object with a ``@prefix`` and ``@id`` key
+    for JSON-LD 1.1:
 
     .. code-block:: python
 
@@ -3203,13 +3308,16 @@ def write_jsonld_context(
 
         {
           "@context": {
-            "CHEBI": "http://purl.obolibrary.org/obo/CHEBI_"
+            "CHEBI": {
+              "@id": "http://purl.obolibrary.org/obo/CHEBI_",
+              "@prefix": true
+            }
           }
         }
 
-    Because some implementations of JSON-LD do not like URI prefixes that end with an
-    underscore ``_``, we can use the ``expand`` keyword to turn on more verbose JSON-LD
-    context output that contains explicit ``@prefix`` and ``@id`` annotations
+    If you are working with JSON-LD 1.0, then this behavior is undefined. You can use
+    ``allow_jsonld_10_undefined_behavior`` which will result in output without the
+    object with ``@prefix``:
 
     .. code-block:: python
 
@@ -3220,40 +3328,71 @@ def write_jsonld_context(
                 "CHEBI": "http://purl.obolibrary.org/obo/CHEBI_",
             }
         )
-        curies.write_jsonld_context(converter, "example_context.json", expand=True)
+        curies.write_jsonld_context(
+            converter,
+            "example_context.json",
+            jsonld_version="1.0",
+            allow_jsonld_10_undefined_behavior=True,
+        )
 
     .. code-block:: json
 
         {
           "@context": {
-            "CHEBI": {
-              "@id": "http://purl.obolibrary.org/obo/CHEBI_",
-              "@prefix": true
-            }
+            "CHEBI": "http://purl.obolibrary.org/obo/CHEBI_"
           }
         }
     """
     path = _ensure_path(path)
     obj = {
-        "@context": get_jsonld_context(converter, expand=expand, include_synonyms=include_synonyms)
+        "@context": get_jsonld_context(
+            converter,
+            include_synonyms=include_synonyms,
+            jsonld_version=jsonld_version,
+            allow_jsonld_10_undefined_behavior=allow_jsonld_10_undefined_behavior,
+        )
     }
     with path.open("w") as file:
         json.dump(obj, file, indent=4, sort_keys=True)
 
 
-def _get_expanded_term(record: Record, *, expand: bool) -> str | dict[str, Any]:
-    if not expand:
-        return record.uri_prefix
+#: If a URI prefix ends with one of these characters, then it shouldn't
+#: require explicit annotation in JSON-LD 1.1 as defined in `RFC 3986
+#: <https://www.rfc-editor.org/info/rfc3986/#section-2.2>`_. This was
+#: underspecified in JSON-LD 1.0
+GEN_DELIM_CHARACTER = ":/?#[]@"
 
-    # Use expanded term definition described in https://www.w3.org/TR/json-ld11/#expanded-term-definition
-    rv = {"@prefix": True, "@id": record.uri_prefix}
-    # TODO add an @context inside here to somehow capture the pattern, if available
-    # if record.pattern:
-    #     rv["@context"] = {
-    #         "sh": "http://www.w3.org/ns/shacl#",
-    #         "sh:pattern": record.pattern,
-    #     }
-    return rv
+
+def _get_expanded_term(
+    record: Record,
+    *,
+    jsonld_version: JSONLDVersion | None,
+    allow_jsonld_10_undefined_behavior: bool,
+) -> str | dict[str, Any]:
+    safe = record.uri_prefix[-1] in GEN_DELIM_CHARACTER
+    if jsonld_version == "1.1" or jsonld_version is None:
+        if safe:
+            return record.uri_prefix
+        else:
+            # Use expanded term definition described in
+            # https://www.w3.org/TR/json-ld11/#expanded-term-definition
+            return {"@prefix": True, "@id": record.uri_prefix}
+    elif jsonld_version == "1.0":
+        if safe:
+            return record.uri_prefix
+        if allow_jsonld_10_undefined_behavior:
+            return record.uri_prefix
+        raise NotImplementedError(
+            f"JSON-LD 1.0 does not have well-defined behavior for URI prefixes like "
+            f"{record.uri_prefix}not ending with a gen-delim character (i.e., one of "
+            f"{GEN_DELIM_CHARACTER}). Importantly, PyLD can not expand CURIEs with "
+            "such corresponding URI prefixes. You can opt out of this behavior by "
+            "setting `allow_jsonld_10_undefined_behavior=True`. This opt-out might "
+            "not exist forever."
+        )
+        # see https://www.json-ld.org/spec/FCGS/json-ld-syntax/20130222/#compact-iris
+    else:
+        raise ValueError(f"unhandled JSON-LD version: {jsonld_version}")
 
 
 def write_shacl(
