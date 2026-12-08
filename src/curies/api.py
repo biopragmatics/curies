@@ -3209,18 +3209,30 @@ def write_jsonld_context(
 
 
 #: If a URI prefix ends with one of these characters, then it shouldn't
-#: require explicit annotation as defined in `RFC 3986
-#: <https://www.rfc-editor.org/info/rfc3986/#section-2.2>`_
+#: require explicit annotation in JSON-LD 1.1 as defined in `RFC 3986
+#: <https://www.rfc-editor.org/info/rfc3986/#section-2.2>`_. This was
+#: underspecified in JSON-LD 1.0
 GEN_DELIM_CHARACTER = ":/?#[]@"
 
 
 def _get_expanded_term(
     record: Record, *, expand: bool, jsonld_version: JSONLDVersion | None = None
 ) -> str | dict[str, Any]:
-    if jsonld_version == "1.0" or (not expand and record.uri_prefix[-1] in GEN_DELIM_CHARACTER):
+    if jsonld_version == "1.1" or jsonld_version is None:
+        if not expand and record.uri_prefix[-1] in GEN_DELIM_CHARACTER:
+            return record.uri_prefix
+        else:
+            # Use expanded term definition described in
+            # https://www.w3.org/TR/json-ld11/#expanded-term-definition
+            return {"@prefix": True, "@id": record.uri_prefix}
+    elif jsonld_version == "1.0":
+        if expand:
+            raise NotImplementedError("expand does not work in JSON-LD 1.0")
+        # see https://www.json-ld.org/spec/FCGS/json-ld-syntax/20130222/#compact-iris
         return record.uri_prefix
+    else:
+        raise ValueError(f"unhandled JSON-LD version: {jsonld_version}")
 
-    # Use expanded term definition described in https://www.w3.org/TR/json-ld11/#expanded-term-definition
     rv = {"@prefix": True, "@id": record.uri_prefix}
     # TODO add an @context inside here to somehow capture the pattern, if available
     # if record.pattern:

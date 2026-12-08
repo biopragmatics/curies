@@ -1,6 +1,7 @@
 """Test writing I/O."""
 
 import importlib.util
+import itertools as itt
 import json
 import typing
 import unittest
@@ -10,6 +11,7 @@ from tempfile import TemporaryDirectory
 from typing import cast
 
 import rdflib
+from pyld.jsonld import JsonLdProcessor
 
 import curies
 from curies import Converter, JSONLDVersion
@@ -72,10 +74,12 @@ class TestIO(unittest.TestCase):
                 "CHMO": "http://purl.obolibrary.org/obo/CHMO_",
             }
         )
-        self.assertEqual(
-            {"CHMO": {"@prefix": True, "@id": "http://purl.obolibrary.org/obo/CHMO_"}},
-            curies.get_jsonld_context(c2),
-        )
+        for jsonld_version, expected in [
+            ("1.1", {"CHMO": {"@prefix": True, "@id": "http://purl.obolibrary.org/obo/CHMO_"}}),
+            (None, {"CHMO": {"@prefix": True, "@id": "http://purl.obolibrary.org/obo/CHMO_"}}),
+            ("1.0", {"CHMO": "http://purl.obolibrary.org/obo/CHMO_"}),
+        ]:
+            self.assertEqual(expected, curies.get_jsonld_context(c2, jsonld_version=jsonld_version))
 
     @unittest.skipUnless(importlib.util.find_spec("pyld"), "PyLD not installed")
     def test_pyld(self) -> None:
@@ -86,24 +90,57 @@ class TestIO(unittest.TestCase):
         converter = Converter.from_prefix_map(
             {
                 "CHMO": "http://purl.obolibrary.org/obo/CHMO_",
+                "pubmed": "http://rdf.ncbi.nlm.nih.gov/pubmed/",
             }
         )
 
-        for jsonld_version in typing.get_args(JSONLDVersion):
-            with self.subTest(jsonld_version=jsonld_version):
-                context = curies.get_jsonld_context(converter, jsonld_version=jsonld_version)
+        pairs = [
+            ("CHMO:0000595", "http://purl.obolibrary.org/obo/CHMO_0000595"),
+            ("pubmed:36402838", "http://rdf.ncbi.nlm.nih.gov/pubmed/36402838"),
+        ]
 
+        contexts = [
+            (jsonld_version, curies.get_jsonld_context(converter, jsonld_version=jsonld_version))
+            for jsonld_version in typing.get_args(JSONLDVersion)
+        ]
+
+        for (jsonld_version, context), (curie, uri) in itt.product(contexts, pairs):
+            with self.subTest(curie=curie, jsonld_version=jsonld_version):
                 doc = {
                     "@context": context,
                     "@id": "http://example.org/x",
-                    "@type": "CHMO:0000595",
+                    "@type": curie,
                 }
-                expand_options = cast(
-                    ExpandOptions, {"processingMode": f"json-ld-{jsonld_version}"}
-                )
-                results = jsonld.expand(doc, options=expand_options)
+                options = cast(ExpandOptions, {"processingMode": f"json-ld-{jsonld_version}"})
+
+                processor = JsonLdProcessor()
+                active_context = processor._get_initial_context(options)
                 self.assertEqual(
-                    ["http://purl.obolibrary.org/obo/CHMO_0000595"], results[0]["@type"]
+                    {
+                        "CHMO": {
+                            "reverse": False,
+                            "protected": False,
+                            "_term_has_colon": False,
+                            "_prefix": True,
+                            "@id": "http://purl.obolibrary.org/obo/CHMO_",
+                        },
+                        "pubmed": {
+                            "reverse": False,
+                            "protected": False,
+                            "_term_has_colon": False,
+                            "_prefix": True,
+                            "@id": "http://rdf.ncbi.nlm.nih.gov/pubmed/",
+                        },
+                    },
+                    processor.process_context(active_context, context, options)["mappings"],
+                    msg=f"failed on JSON-LD {jsonld_version}",
+                )
+
+                results = jsonld.expand(doc, options=options)
+                self.assertEqual(
+                    [uri],
+                    results[0]["@type"],
+                    msg=f"failed expansion for JSON-LD v{jsonld_version}",
                 )
 
     def test_write_jsonld_with_bimap(self) -> None:
