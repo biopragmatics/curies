@@ -3113,7 +3113,6 @@ JSONLDVersion = Literal["1.0", "1.1"]
 def get_jsonld_context(
     converter: Converter,
     *,
-    expand: bool = False,
     include_synonyms: bool = False,
     jsonld_version: JSONLDVersion | None = None,
     allow_jsonld_10_undefined_behavior: bool = False,
@@ -3123,7 +3122,6 @@ def get_jsonld_context(
     for record in converter.records:
         term = _get_expanded_term(
             record,
-            expand=expand,
             jsonld_version=jsonld_version,
             allow_jsonld_10_undefined_behavior=allow_jsonld_10_undefined_behavior,
         )
@@ -3139,7 +3137,6 @@ def write_jsonld_context(
     path: str | Path,
     *,
     include_synonyms: bool = False,
-    expand: bool = False,
     jsonld_version: JSONLDVersion | None = None,
     allow_jsonld_10_undefined_behavior: bool = False,
 ) -> None:
@@ -3149,8 +3146,6 @@ def write_jsonld_context(
     :param path: The path to a file to write to
     :param include_synonyms: If true, includes CURIE prefix synonyms. URI prefix
         synonyms are not output.
-    :param expand: If True, always create objects with ``@prefix`` and ``@id`` as keys
-        for the CURIE prefix and URI prefix, respectively, to maximize compatibility.
     :param jsonld_version: The JSON-LD version to use. If not given, defaults to the
         latest, JSON-LD 1.1.
     :param allow_jsonld_10_undefined_behavior: JSON-LD 1.0 does not explicitly define
@@ -3213,7 +3208,6 @@ def write_jsonld_context(
     obj = {
         "@context": get_jsonld_context(
             converter,
-            expand=expand,
             include_synonyms=include_synonyms,
             jsonld_version=jsonld_version,
             allow_jsonld_10_undefined_behavior=allow_jsonld_10_undefined_behavior,
@@ -3233,21 +3227,18 @@ GEN_DELIM_CHARACTER = ":/?#[]@"
 def _get_expanded_term(
     record: Record,
     *,
-    expand: bool,
     jsonld_version: JSONLDVersion | None = None,
     allow_jsonld_10_undefined_behavior: bool = False,
 ) -> str | dict[str, Any]:
     safe = record.uri_prefix[-1] in GEN_DELIM_CHARACTER
     if jsonld_version == "1.1" or jsonld_version is None:
-        if not expand and safe:
+        if safe:
             return record.uri_prefix
         else:
             # Use expanded term definition described in
             # https://www.w3.org/TR/json-ld11/#expanded-term-definition
             return {"@prefix": True, "@id": record.uri_prefix}
     elif jsonld_version == "1.0":
-        if expand:
-            raise NotImplementedError("expand does not work in JSON-LD 1.0")
         if safe:
             return record.uri_prefix
         if allow_jsonld_10_undefined_behavior:

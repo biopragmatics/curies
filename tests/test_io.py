@@ -5,7 +5,7 @@ import itertools as itt
 import json
 import typing
 import unittest
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import cast
@@ -51,34 +51,31 @@ class TestIO(unittest.TestCase):
 
     def test_get_jsonld_context(self) -> None:
         """Test getting a JSON-LD context."""
-        # This example ends in a non-gen-delim character
-        c1 = Converter.from_prefix_map(
-            {
-                "pubmed": "https://pubmed.ncbi.nlm.nih.gov/",
-            }
-        )
-        self.assertEqual(
-            {"pubmed": "https://pubmed.ncbi.nlm.nih.gov/"},
-            curies.get_jsonld_context(c1),
-        )
-
-        self.assertEqual(
-            {"pubmed": {"@prefix": True, "@id": "https://pubmed.ncbi.nlm.nih.gov/"}},
-            curies.get_jsonld_context(c1, expand=True),
-        )
+        # This example ends in a gen-delim character
+        c1 = Converter.from_prefix_map({"pubmed": "https://pubmed.ncbi.nlm.nih.gov/"})
+        for jsonld_version in cast(Sequence[JSONLDVersion | None], ["1.0", "1.1", None]):
+            self.assertEqual(
+                {"pubmed": "https://pubmed.ncbi.nlm.nih.gov/"},
+                curies.get_jsonld_context(c1, jsonld_version=jsonld_version),
+            )
 
         # This example ends in a non-gen-delim character
-        c2 = Converter.from_prefix_map(
-            {
-                "CHMO": "http://purl.obolibrary.org/obo/CHMO_",
-            }
+        c2 = Converter.from_prefix_map({"CHMO": "http://purl.obolibrary.org/obo/CHMO_"})
+        with self.assertRaises(NotImplementedError):
+            curies.get_jsonld_context(
+                c2, jsonld_version="1.0", allow_jsonld_10_undefined_behavior=False
+            )
+        self.assertEqual(
+            {"CHMO": "http://purl.obolibrary.org/obo/CHMO_"},
+            curies.get_jsonld_context(
+                c2, jsonld_version="1.0", allow_jsonld_10_undefined_behavior=True
+            ),
         )
-        for jsonld_version, expected in [
-            ("1.1", {"CHMO": {"@prefix": True, "@id": "http://purl.obolibrary.org/obo/CHMO_"}}),
-            (None, {"CHMO": {"@prefix": True, "@id": "http://purl.obolibrary.org/obo/CHMO_"}}),
-            ("1.0", {"CHMO": "http://purl.obolibrary.org/obo/CHMO_"}),
-        ]:
-            self.assertEqual(expected, curies.get_jsonld_context(c2, jsonld_version=jsonld_version))
+        for jsonld_version in cast(Sequence[JSONLDVersion | None], ["1.1", None]):
+            self.assertEqual(
+                {"CHMO": {"@prefix": True, "@id": "http://purl.obolibrary.org/obo/CHMO_"}},
+                curies.get_jsonld_context(c2, jsonld_version=jsonld_version),
+            )
 
     @unittest.skipUnless(importlib.util.find_spec("pyld"), "PyLD not installed")
     def test_pyld(self) -> None:
@@ -139,13 +136,12 @@ class TestIO(unittest.TestCase):
     def test_write_jsonld_with_synonyms(self) -> None:
         """Test writing a JSON-LD with synonyms."""
         # note: we don't test loading since loading a JSON-LD with synonyms is undefined
-        for expand in [True, False]:
-            with self.subTest(expand=expand):
-                with TemporaryDirectory() as d:
-                    path = Path(d).joinpath("test.json")
-                    curies.write_jsonld_context(self.converter, path, include_synonyms=True)
-                    data = json.loads(path.read_text())["@context"]
-                self.assertEqual({self.prefix, self.prefix_synonym}, set(data))
+        with self.subTest():
+            with TemporaryDirectory() as d:
+                path = Path(d).joinpath("test.json")
+                curies.write_jsonld_context(self.converter, path, include_synonyms=True)
+                data = json.loads(path.read_text())["@context"]
+            self.assertEqual({self.prefix, self.prefix_synonym}, set(data))
 
     def test_shacl(self) -> None:
         """Test round-tripping SHACL."""
