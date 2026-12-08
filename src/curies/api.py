@@ -51,6 +51,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from .triples import Triple
 
 __all__ = [
+    "GEN_DELIM_CHARACTER",
     "Converter",
     "DuplicatePrefixes",
     "DuplicateURIPrefixes",
@@ -3167,7 +3168,67 @@ def get_jsonld_context(
     jsonld_version: JSONLDVersion | None = None,
     allow_jsonld_10_undefined_behavior: bool = False,
 ) -> dict[str, Any]:
-    """Get a JSON-LD context based on the converter."""
+    """Get a JSON-LD context based on the converter.
+
+    :param converter: The converter to export
+    :param include_synonyms: If true, includes CURIE prefix synonyms. URI prefix
+        synonyms are not output.
+    :param jsonld_version: The JSON-LD version to use. If not given, defaults to the
+        latest, JSON-LD 1.1.
+    :param allow_jsonld_10_undefined_behavior: JSON-LD 1.0 does not explicitly define
+        behavior for URI prefixes defined in the ``@context`` that do not end with one
+        of the six allowed gen-delim characters (c.f. :data:`GEN_DELIM_CHARACTER`).
+        While in theory, they should be expanded normally, implementations like
+        :mod:`pyld.jsonld.expand` fail to expand CURIEs whose corresponding URI prefix.
+        Therefore, by default, an exception is raised unless you opt into allowing
+        undefined behavior with this flag.
+
+    .. seealso::
+
+        :func:`write_jsonld_context`.
+
+    The following example shows writing a JSON-LD context:
+
+    >>> import curies
+    >>> converter = curies.load_prefix_map(
+    ...     {
+    ...         "pubmed": "https://pubmed.ncbi.nlm.nih.gov/",
+    ...     }
+    ... )
+    >>> curies.get_jsonld_context(converter)
+    {'pubmed': 'https://pubmed.ncbi.nlm.nih.gov/'}
+
+    If you have URI prefixes that don't end in one of the six delimiter characters
+    defined in `RFC 3986 <https://www.rfc-editor.org/info/rfc3986/#section-2.2>`_, then
+    it will automatically get expanded into an object with a ``@prefix`` and ``@id`` key
+    for JSON-LD 1.1:
+
+    >>> import curies
+    >>> converter = curies.load_prefix_map(
+    ...     {
+    ...         "CHEBI": "http://purl.obolibrary.org/obo/CHEBI_",
+    ...     }
+    ... )
+    >>> curies.get_jsonld_context(converter)
+    {'CHEBI': {'@id': 'http://purl.obolibrary.org/obo/CHEBI_', '@prefix': true}}
+
+    If you are working with JSON-LD 1.0, then this behavior is undefined. You can use
+    ``allow_jsonld_10_undefined_behavior`` which will result in output without the
+    object with ``@prefix``:
+
+    >>> import curies
+    >>> converter = curies.load_prefix_map(
+    ...     {
+    ...         "CHEBI": "http://purl.obolibrary.org/obo/CHEBI_",
+    ...     }
+    ... )
+    >>> curies.get_jsonld_context(
+    ...     converter,
+    ...     jsonld_version="1.0",
+    ...     allow_jsonld_10_undefined_behavior=True,
+    ... )
+    {'CHEBI': 'http://purl.obolibrary.org/obo/CHEBI_'}
+    """
     context = {}
     for record in converter.records:
         term = _get_expanded_term(
@@ -3229,8 +3290,8 @@ def write_jsonld_context(
 
     If you have URI prefixes that don't end in one of the six delimiter characters
     defined in `RFC 3986 <https://www.rfc-editor.org/info/rfc3986/#section-2.2>`, then
-    it will automatically get expanded into an object with a ``@prefix`` and ``@id``
-    key:
+    it will automatically get expanded into an object with a ``@prefix`` and ``@id`` key
+    for JSON-LD 1.1:
 
     .. code-block:: python
 
@@ -3251,6 +3312,34 @@ def write_jsonld_context(
               "@id": "http://purl.obolibrary.org/obo/CHEBI_",
               "@prefix": true
             }
+          }
+        }
+
+    If you are working with JSON-LD 1.0, then this behavior is undefined. You can use
+    ``allow_jsonld_10_undefined_behavior`` which will result in output without the
+    object with ``@prefix``:
+
+    .. code-block:: python
+
+        import curies
+
+        converter = curies.load_prefix_map(
+            {
+                "CHEBI": "http://purl.obolibrary.org/obo/CHEBI_",
+            }
+        )
+        curies.write_jsonld_context(
+            converter,
+            "example_context.json",
+            jsonld_version="1.0",
+            allow_jsonld_10_undefined_behavior=True,
+        )
+
+    .. code-block:: json
+
+        {
+          "@context": {
+            "CHEBI": "http://purl.obolibrary.org/obo/CHEBI_"
           }
         }
     """
