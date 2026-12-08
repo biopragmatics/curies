@@ -18,7 +18,7 @@ from curies import Converter, JSONLDVersion
 CHEBI_URI_PREFIX = "http://purl.obolibrary.org/obo/CHEBI_"
 
 
-class TestIO(unittest.TestCase):
+class _BaseTestCase(unittest.TestCase):
     """Test I/O."""
 
     def setUp(self) -> None:
@@ -40,6 +40,10 @@ class TestIO(unittest.TestCase):
             ]
         )
 
+
+class TestIO(_BaseTestCase):
+    """Test I/O."""
+
     def test_write_epm(self) -> None:
         """Test writing and reading an extended prefix map."""
         with TemporaryDirectory() as d:
@@ -48,6 +52,38 @@ class TestIO(unittest.TestCase):
             nc = curies.load_extended_prefix_map(path)
         self.assertEqual(self.converter.records, nc.records)
         self.assertEqual({self.prefix: self.pattern}, nc.pattern_map)
+
+    def test_shacl(self) -> None:
+        """Test round-tripping SHACL."""
+        with TemporaryDirectory() as d:
+            path = Path(d).joinpath("test.ttl")
+            curies.write_shacl(self.converter, path)
+            nc = curies.load_shacl(path)
+        self.assertEqual(self.converter.bimap, nc.bimap)
+        self.assertEqual({self.prefix: self.pattern}, nc.pattern_map)
+
+    def test_shacl_with_synonyms(self) -> None:
+        """Test writing SHACL with synonyms."""
+        # note: we don't test loading since loading SHACL with synonyms is undefined
+        with TemporaryDirectory() as d:
+            path = Path(d).joinpath("test.ttl")
+            curies.write_shacl(self.converter, path, include_synonyms=True)
+            graph = rdflib.Graph()
+            graph.parse(location=path.as_posix(), format="turtle")
+
+        query = """\
+            SELECT ?prefix
+            WHERE {
+                ?bnode sh:declare ?declaration .
+                ?declaration sh:prefix ?prefix .
+            }
+        """
+        results = cast(Iterable[tuple[str]], graph.query(query))
+        self.assertEqual({self.prefix, self.prefix_synonym}, {str(prefix) for (prefix,) in results})
+
+
+class TestJSONLD(_BaseTestCase):
+    """Test I/O with JSON-LD."""
 
     def test_get_jsonld_context(self) -> None:
         """Test getting a JSON-LD context."""
@@ -115,8 +151,8 @@ class TestIO(unittest.TestCase):
                     uri,
                     results[0]["@type"][0],
                     msg=f"failed expansion for JSON-LD v{jsonld_version}\n\n"
-                    f"Document:\n{json.dumps(doc, indent=2)}\n\n"
-                    f"Results:\n{json.dumps(results, indent=2)}\n",
+                        f"Document:\n{json.dumps(doc, indent=2)}\n\n"
+                        f"Results:\n{json.dumps(results, indent=2)}\n",
                 )
 
     def test_write_jsonld_with_bimap(self) -> None:
@@ -142,31 +178,3 @@ class TestIO(unittest.TestCase):
                 curies.write_jsonld_context(self.converter, path, include_synonyms=True)
                 data = json.loads(path.read_text())["@context"]
             self.assertEqual({self.prefix, self.prefix_synonym}, set(data))
-
-    def test_shacl(self) -> None:
-        """Test round-tripping SHACL."""
-        with TemporaryDirectory() as d:
-            path = Path(d).joinpath("test.ttl")
-            curies.write_shacl(self.converter, path)
-            nc = curies.load_shacl(path)
-        self.assertEqual(self.converter.bimap, nc.bimap)
-        self.assertEqual({self.prefix: self.pattern}, nc.pattern_map)
-
-    def test_shacl_with_synonyms(self) -> None:
-        """Test writing SHACL with synonyms."""
-        # note: we don't test loading since loading SHACL with synonyms is undefined
-        with TemporaryDirectory() as d:
-            path = Path(d).joinpath("test.ttl")
-            curies.write_shacl(self.converter, path, include_synonyms=True)
-            graph = rdflib.Graph()
-            graph.parse(location=path.as_posix(), format="turtle")
-
-        query = """\
-            SELECT ?prefix
-            WHERE {
-                ?bnode sh:declare ?declaration .
-                ?declaration sh:prefix ?prefix .
-            }
-        """
-        results = cast(Iterable[tuple[str]], graph.query(query))
-        self.assertEqual({self.prefix, self.prefix_synonym}, {str(prefix) for (prefix,) in results})
