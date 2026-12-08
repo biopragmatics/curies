@@ -3227,8 +3227,8 @@ GEN_DELIM_CHARACTER = ":/?#[]@"
 def _get_expanded_term(
     record: Record,
     *,
-    jsonld_version: JSONLDVersion | None = None,
-    allow_jsonld_10_undefined_behavior: bool = False,
+    jsonld_version: JSONLDVersion | None,
+    allow_jsonld_10_undefined_behavior: bool,
 ) -> str | dict[str, Any]:
     safe = record.uri_prefix[-1] in GEN_DELIM_CHARACTER
     if jsonld_version == "1.1" or jsonld_version is None:
@@ -3244,7 +3244,12 @@ def _get_expanded_term(
         if allow_jsonld_10_undefined_behavior:
             return record.uri_prefix
         raise NotImplementedError(
-            f"URI prefixes not ending in a gen-delim-character ({GEN_DELIM_CHARACTER}) aren't handled, e.g., by PyLD when in JSON-LD 1.0 mode"
+            f"JSON-LD 1.0 does not have well-defined behavior for URI prefixes like "
+            f"{record.uri_prefix}not ending with a gen-delim character (i.e., one of "
+            f"{GEN_DELIM_CHARACTER}). Importantly, PyLD can not expand CURIEs with "
+            "such corresponding URI prefixes. You can opt out of this behavior by "
+            "setting `allow_jsonld_10_undefined_behavior=True`. This opt-out might "
+            "not exist forever."
         )
         # see https://www.json-ld.org/spec/FCGS/json-ld-syntax/20130222/#compact-iris
     else:
