@@ -31,7 +31,14 @@ from .api import (
 )
 from .dataframe import filter_df_by_curies, filter_df_by_prefixes
 from .discovery import discover, discover_from_rdf
-from .mixins import SemanticallyProcessable, SemanticallyStandardizable, process, standardize
+from .mixins import (
+    ContainsPrefixes,
+    ContainsReferences,
+    SemanticallyProcessable,
+    SemanticallyStandardizable,
+    process,
+    standardize,
+)
 from .preprocessing import (
     PostprocessingRewrites,
     PreprocessingBlocklists,
@@ -52,6 +59,8 @@ from .version import get_version
 
 __all__ = [
     "GEN_DELIM_CHARACTER",
+    "ContainsPrefixes",
+    "ContainsReferences",
     "Converter",
     "DuplicatePrefixes",
     "DuplicateURIPrefixes",

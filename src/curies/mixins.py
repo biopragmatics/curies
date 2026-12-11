@@ -6,9 +6,11 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from typing import Generic, Literal, Self, TypeVar, overload
 
-from .api import Converter
+from .api import Converter, Reference
 
 __all__ = [
+    "ContainsPrefixes",
+    "ContainsReferences",
     "SemanticallyProcessable",
     "SemanticallyStandardizable",
     "process",
@@ -281,3 +283,54 @@ def standardize(
 
 
 standardize_many = standardize
+
+
+class ContainsPrefixes(ABC):
+    """A mixin for classes that contain CURIE prefixes.
+
+    .. code-block:: python
+
+        from pydantic import BaseModel
+        from curies import ContainsPrefixes
+
+
+        class PrefixHolder(BaseModel, ContainsPrefixes):
+            prefixes: list[str]
+
+            def get_prefixes(self) -> set[str]:
+                return set(self.prefixes)
+    """
+
+    @abstractmethod
+    def get_prefixes(self) -> set[str]:
+        """Get the CURIE prefixes contained in this object."""
+        raise NotImplementedError
+
+
+class ContainsReferences(ContainsPrefixes):
+    """A mixin for classes that contain references.
+
+    Subclasses only need to implement :meth:`get_references`; :meth:`get_prefixes`
+    is derived automatically from the returned references.
+
+    .. code-block:: python
+
+        from pydantic import BaseModel
+        from curies import ContainsReferences, Reference
+
+
+        class ReferenceHolder(BaseModel, ContainsReferences):
+            references: list[Reference]
+
+            def get_references(self) -> set[Reference]:
+                return set(self.references)
+    """
+
+    @abstractmethod
+    def get_references(self) -> set[Reference]:
+        """Get the references contained in this object."""
+        raise NotImplementedError
+
+    def get_prefixes(self) -> set[str]:
+        """Get the CURIE prefixes of the references contained in this object."""
+        return {r.prefix for r in self.get_references()}
