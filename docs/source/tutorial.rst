@@ -901,6 +901,26 @@ standardizing this data type and providing utilities to flip-flop back and forth
 :mod:`curies.Reference`, which is preferable in data validation (such as when parsing
 OBO ontologies)
 
+Integrating with :mod:`xml.etree.ElementTree`
+=============================================
+
+Python's built-in XML library has a global prefix map state that can be extended with
+:func:`xml.etree.ElementTree.register_namespace`, as in:
+
+.. code-block:: python
+
+    import xml.etree.ElementTree as ET
+
+    ET.register_namespace("dcterms", "http://purl.org/dc/terms/")
+    ET.register_namespace("xsi", XSI)
+
+If you already have a :class:`Converter`, then you can do the following:
+
+.. code-block:: python
+
+    for record in converter:
+        ET.register_namespace(record.prefix, record.uri_prefix)
+
 Integrating with :mod:`rdflib`
 ==============================
 
